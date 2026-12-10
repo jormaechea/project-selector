@@ -1,5 +1,7 @@
 'use strict';
 
+const { lstatSync } = require('fs');
+
 const fs = require('fs-extra');
 const path = require('path');
 const prompts = require('prompts');
@@ -7,11 +9,37 @@ const Fuse = require('fuse.js')
 
 const BASE_PATH = '/var/www/';
 
-const readProjects = async () => {
-	const content = await fs.readdir(BASE_PATH, { withFileTypes: true });
-    return content.filter(project => project.isDirectory())
-    	.map(project => project.name)
-}
+const maxDepth = 2;
+
+const readProjects = (baseDir = '', remainingDepth = maxDepth) => {
+
+	// Max depth reached
+	if(remainingDepth === 0)
+		return [];
+
+	const dirContent = fs.readdirSync(path.join(BASE_PATH, baseDir));
+
+	let result = [];
+
+	dirContent.forEach(dirName => {
+
+		const dirFullPath = path.join(BASE_PATH, baseDir, dirName);
+
+		// Only check directories
+		if(!lstatSync(dirFullPath).isDirectory())
+			return;
+
+		// Only check git projects
+		if(fs.existsSync(path.join(BASE_PATH, baseDir, dirName, '.git')))
+			return result.push(path.join(baseDir, dirName));
+
+		// Recursive search
+		result.push(...readProjects(path.join(baseDir, dirName), remainingDepth - 1))
+
+	});
+
+	return result;
+};
 
 const fuse = new Fuse([], {
 	findAllMatches: true,
@@ -52,7 +80,7 @@ const selectProject = project => {
 
 	selectProject('');
 
-	const projects = await readProjects();
+	const projects = readProjects();
 
 	const { project } = await promptProjects(projects);
 
